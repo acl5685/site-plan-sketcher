@@ -22,6 +22,7 @@ async function boot(o){
   Object.defineProperty(w.HTMLElement.prototype,'clientHeight',{get(){return 600}});
   if(o.storage)w.localStorage.setItem('sitePlanSketcher.v1',o.storage);
   if(o.layouts)w.localStorage.setItem('sitePlanSketcher.layouts.v1',o.layouts);
+  if(o.store)Object.keys(o.store).forEach(k=>w.localStorage.setItem(k,o.store[k]));   // everything a browser had stored, for a reload
   LIBS.forEach(s=>w.eval(s));
   const mk=kind=>opts=>{const g=w.L.layerGroup();g.kind=kind;g.opts=opts;g.setOpacity=v=>{g._op=v};return g;};
   w.L.esri={dynamicMapLayer:mk('dynamic'),tiledMapLayer:mk('tiled'),featureLayer:mk('feature')};
@@ -33,6 +34,8 @@ async function boot(o){
   w.fetch=async url=>mockFetch(t,String(url));
   w.eval(HTML().match(/<script>([\s\S]*?)<\/script>/)[1]);
   t.M=M;t.$=s=>w.document.querySelector(s);t.$$=s=>Array.from(w.document.querySelectorAll(s));
+  // the start screen comes up when the page opens; tests carry on from the plan behind it, as after pressing Close
+  if(!o.keepStart&&t.$('#stClose'))t.$('#stClose').dispatchEvent(new w.MouseEvent('click',{bubbles:true}));
   t.c=M.getCenter();t.kx=KX(t.c.lat);t.ky=KY(t.c.lat);
   t.ft=(x,y)=>w.L.latLng(t.c.lat+y/t.ky,t.c.lng+x/t.kx);
   t.ftLL=(x,y)=>[t.c.lng+x/t.kx,t.c.lat+y/t.ky];

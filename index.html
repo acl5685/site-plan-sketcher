@@ -101,6 +101,18 @@ td:first-child{font-family:var(--font)}
 .dropzone:hover,.dropzone.over{border-color:var(--accent,#1c7ed6);color:var(--ink)}
 #dropVeil{position:fixed;inset:0;z-index:5000;display:none;align-items:center;justify-content:center;background:rgba(28,126,214,.25);border:4px dashed #1c7ed6;font-size:22px;font-weight:600;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.6);pointer-events:none}
 #dropVeil.on{display:flex}
+#start{position:fixed;inset:0;z-index:4500;background:rgba(18,24,27,.62);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:5vh 14px}
+#start[hidden]{display:none}
+#startBox{background:var(--panel);color:var(--ink,inherit);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 40px rgba(0,0,0,.4);width:100%;max-width:640px;padding:18px 20px 14px}
+#startBox h2{margin:0;font-size:18px}#startBox h3{margin:16px 0 6px}
+.st-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.st-card{border:1px solid var(--line);border-radius:8px;margin-bottom:8px;padding:6px 8px 8px}
+.st-card.on{border-color:var(--ok)}
+.st-open{display:block;width:100%;text-align:left;background:none;border:0;padding:6px 4px;font:inherit;color:inherit;cursor:pointer;border-radius:6px}
+.st-open:hover,.st-open:focus-visible{background:color-mix(in srgb,var(--ok) 10%,transparent)}
+.st-open b{font-size:14px}.st-open .note{display:block;margin-top:2px}
+.st-tag{margin-left:8px;font-size:11px;color:var(--ok);border:1px solid var(--ok);border-radius:10px;padding:0 6px}
+#stList{max-height:46vh;overflow:auto}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:5001;max-width:80vw;padding:9px 14px;border-radius:6px;background:#212529;color:#fff;font-size:13px;box-shadow:0 2px 10px rgba(0,0,0,.35);display:none}
 #toast.on{display:block}#toast.err{background:#c92a2a}
 .legend{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;margin-top:6px}
@@ -210,9 +222,10 @@ td:first-child{font-family:var(--font)}
       </div>
     </div>
     <div class="top-actions">
+      <button class="btn" id="projBtn" title="Your saved projects: open one, rename it, or start a new one">Projects</button>
       <button class="btn" id="view3dBtn" title="See the plan in 3D on lidar terrain (USGS 3DEP)">3D view</button>
       <button class="btn" id="undoBtn" title="Ctrl+Z">Undo</button>
-      <button class="btn danger" id="newBtn">New project</button>
+      <button class="btn" id="newBtn" title="Start a new, empty project. The one you have open stays saved under Projects.">New project</button>
     </div>
   </header>
 
@@ -663,7 +676,7 @@ td:first-child{font-family:var(--font)}
     <div class="pane" id="pane-layouts">
       <div>
         <h3>Save this layout</h3>
-        <div class="note">Keep several versions of the same site and flip between them. Layouts are stored in this browser, and you can download any of them as a file.</div>
+        <div class="note">Keep several versions of the same site and flip between them. Layouts belong to the project that is open; they are stored in this browser, and you can download any of them as a file.</div>
         <div class="row" style="margin-top:6px;align-items:flex-end">
           <div class="field" style="flex:2 1 150px"><label for="lyName">Name</label><input type="text" id="lyName" placeholder="Option A: U-shape, courtyard parking"></div>
           <button class="btn primary" id="lySave">Save as new layout</button>
@@ -714,6 +727,20 @@ td:first-child{font-family:var(--font)}
     </div>
   </aside>
 <div id="dropVeil">Drop a project or site plan file to open it</div>
+<div id="start" hidden>
+  <div id="startBox" role="dialog" aria-labelledby="startTitle">
+    <div class="st-head"><h2 id="startTitle">Site Plan Sketcher</h2><button class="btn small" id="stClose" title="Esc">Close</button></div>
+    <h3>Start a new project</h3>
+    <div class="row"><div class="field" style="flex:1 1 240px"><input type="text" id="stName" placeholder="Project name, e.g. 9069 Brecksville Rd" maxlength="80" aria-label="Name for the new project"></div><button class="btn primary" id="stNew">New project</button></div>
+    <h3>Your projects</h3>
+    <div id="stList"></div>
+    <div class="row" style="margin-top:10px">
+      <label class="btn small" style="display:inline-block;cursor:pointer">Open a project file<input type="file" id="stFile" accept=".json,.geojson" hidden></label>
+      <button class="btn small" id="stDemo">See the example site</button>
+    </div>
+    <p class="note" style="margin-top:10px">Projects are kept in this browser on this computer and save themselves as you work. They are not on any server: clearing the browser's site data removes them, and another computer or browser will not have them. Use Download to keep a backup or to move a project.</p>
+  </div>
+</div>
 <div id="toast"></div>
 
   <main id="mapwrap">
@@ -1059,7 +1086,7 @@ function projectJSON(){
     areas:S.areas,lots:S.lots,fences:S.fences,aprons:S.aprons,demo:!!S.demo,set:S.set,tpl:S.tpl,sheet:S.sheet,nextId:S.nextId,counters:S.counters,
     overlays:S.overlays.filter(function(o){return o.url;}).map(function(o){return {name:o.name,url:o.url,tiled:o.tiled,opacity:o.opacity};})};
 }
-function saveLocal(){try{localStorage.setItem('sitePlanSketcher.v1',JSON.stringify(projectJSON()));}catch(e){}if(typeof renderLayouts==='function'&&$('#pane-layouts').classList.contains('on'))renderLayouts();}
+function saveLocal(){var js=null;try{js=JSON.stringify(projectJSON());localStorage.setItem('sitePlanSketcher.v1',js);}catch(e){}if(js!==null&&typeof pjTouch==='function')pjTouch(js);if(typeof renderLayouts==='function'&&$('#pane-layouts').classList.contains('on'))renderLayouts();}
 function loadProject(o){
   if(o.org)setOrg(o.org[0],o.org[1]);
   S.parcels=o.parcels||null;S.labelField=o.labelField||null;
@@ -2782,6 +2809,7 @@ function rotKey(e){return e.code==='KeyQ'?'q':(e.code==='KeyE'?'e':(e.key||'').t
 function rotStepFor(e){return e.altKey?0.1:(e.shiftKey?1:S.set.rotStep);}
 document.addEventListener('keydown',function(e){
   if(e.key==='Shift')shiftHeld=true;
+  if(!$('#start').hidden){if(e.key==='Escape')closeStart();return;}   // while the start screen is up, keys do not reach the plan
   if(!$('#sheet').hidden){if(e.key==='Escape')$('#sheet').hidden=true;return;}
   var tag=(e.target&&e.target.tagName)||'',typing=/INPUT|TEXTAREA|SELECT/.test(tag);
   // a menu, tick box or slider has no use of its own for Delete or Ctrl+Z, so there they act on the plan; a text box
@@ -3085,9 +3113,9 @@ $('#undoBtn').addEventListener('click',undo);
 $('#finishBtn').addEventListener('click',finishDraw);
 $('#cancelBtn').addEventListener('click',cancelDraw);
 $('#newBtn').addEventListener('click',function(){
-  if(!S.buildings.length&&!S.roads.length&&!S.lots.length&&!S.areas.length&&!S.fences.length&&!S.selected.size&&!S.demo){return;}
-  pushUndo();S.parcels=S.demo?null:S.parcels;S.demo=false;S.selected.clear();S.carved.clear();S.carveShapes=[];S.splits=[];S.roads=[];S.lots=[];S.buildings=[];S.areas=[];S.fences=[];S.aprons=[];S.sel=null;S.multi=[];S.counters={};S.sheet.title='';S.sheet.sub='';
-  if(!S.parcels)gParcels.clearLayers();siteChanged();
+  var was=pjCur()&&pjWork()?pjCur().name:null;
+  pjNew('');
+  if(was)toast('"'+was+'" is saved under Projects. This is a new, empty project.');
 });
 $('#clearPicks').addEventListener('click',function(){pushUndo();S.selected.clear();S.carved.clear();S.carveShapes=[];siteChanged();});
 
@@ -3368,6 +3396,7 @@ async function goAddress(){
 
 // ---------- sample data ----------
 function demoProject(){
+  if(pjCur())pjLeave();   // the example is not a project: whatever was open is stored and left first
   var c=map.getCenter();setOrg(c.lng,c.lat);
   var cols=6,rows=3,w=100,h=150,ox=-300,oy=-225,feats=[];
   for(var r=0;r<rows;r++)for(var cc=0;cc<cols;cc++){
@@ -4252,12 +4281,14 @@ function openPlanFile(file){
     }
     var isPlan=isPlanGeoJSON(o);
     if(!isPlan&&!(o&&(o.buildings||o.parcels||o.v)))throw new Error('this is not a site plan project or GeoJSON export');
-    if(planHasWork()&&!confirm('Open '+file.name+'? This replaces the plan you have on the map now.'))return;
+    var was=pjCur()&&pjWork()?pjCur().name:null;   // the file opens as a project of its own; the one that was open stays saved
     if(isPlan){o=projectFromGeoJSON(o);msgText='Rebuilt the plan from GeoJSON: '+o.buildings.length+' buildings, '+o.roads.length+' roads, '+o.lots.length+' parking lots, '+o.areas.length+' areas. Setbacks and other settings are back to defaults.';}
     else msgText='Opened '+file.name+'.';
-    undoStack.length=0;loadProject(o);
+    pjLeave();undoStack.length=0;S.sheet=Object.assign({},SHEET_DEF);o.demo=false;
+    var pe=pjAdd(((o.sheet&&o.sheet.title)||'').trim()||file.name.replace(/\.(geo)?json$/i,''));PJ.active=pe.id;pjLast=null;
+    loadProject(o);renderLayouts();renderProjName();
     if(S.site){var bb=turf.bbox(S.site);map.fitBounds([[bb[1],bb[0]],[bb[3],bb[2]]]);}
-    toast(msgText);
+    toast(msgText+(was?' The project you had open, "'+was+'", is saved under Projects.':''));
   }).catch(function(e){toast('That file could not be opened: '+e.message,true);});
 }
 $('#openProj').addEventListener('change',function(ev){
@@ -5036,6 +5067,177 @@ $('#pDup').addEventListener('click',function(){
   S.lots.push(c);S.sel={k:'p',id:c.id};S.multi=[];renderAll();
 });
 $('#pSq').addEventListener('click',function(){squareObjs(selObjs());});
+// ---------- projects ----------
+// Every plan belongs to a project, and projects are kept in this browser. The plan on screen is saved as before (the
+// working copy, with its layouts beside it); the list of projects is a small index; and each project has a store of
+// its own, written a moment after every change and whenever the project is left for another. So starting a new
+// project, opening another one or opening a file never erases anything.
+var PJ_KEY='sitePlanSketcher.projects.v1',PJ_P='sitePlanSketcher.p.',PJ={active:null,items:[]},pjLast=null,pjTimer=null;
+function pjLoad(){try{var o=JSON.parse(localStorage.getItem(PJ_KEY)||'null');if(o&&Array.isArray(o.items))PJ=o;}catch(e){}}
+function pjStore(){try{localStorage.setItem(PJ_KEY,JSON.stringify(PJ));return true;}catch(e){return false;}}
+function pjFind(id){return PJ.items.filter(function(x){return x.id===id;})[0];}
+function pjCur(){return PJ.active?pjFind(PJ.active)||null:null;}
+function pjWork(){return !S.demo&&!!(S.buildings.length||S.roads.length||S.lots.length||S.areas.length||S.fences.length||S.aprons.length||S.splits.length||S.selected.size||S.carveShapes.length);}
+function pjSum(){var st=S.stats||{};return {acres:st.acres||0,units:st.units||0,nb:S.buildings.length,lots:(S.plots||[]).filter(function(p){return !p.rem;}).length};}
+function pjDefaultName(){var n=1,used={};PJ.items.forEach(function(e){used[e.name]=1;});while(used['Untitled project '+n])n++;return 'Untitled project '+n;}
+function pjAdd(name,auto){
+  var e={id:'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),name:(name||'').trim()||pjDefaultName(),saved:Date.now(),sum:null};
+  if(auto)e.auto=true;PJ.items.push(e);return e;
+}
+function pjRead(id){try{var r=JSON.parse(localStorage.getItem(PJ_P+id)||'null');return r&&r.plan?r:null;}catch(e){return null;}}
+// the plan on screen and its layouts, put away in the open project's own store
+function pjFlush(){
+  var e=pjCur();if(!e)return true;
+  try{localStorage.setItem(PJ_P+e.id,JSON.stringify({plan:projectJSON(),layouts:LY}));e.sum=pjSum();pjStore();pjFlush.full=false;return true;}
+  catch(err){if(pjFlush.full)return false;pjFlush.full=true;toast('This browser would not store the project "'+e.name+'": its storage is full or blocked. Use Save project on the Export tab to keep a file.',true);return false;}
+}
+// called each time the plan on screen is saved: the open project is marked as changed and stored a moment later;
+// a plan that belongs to no project yet becomes one as soon as there is something in it
+function pjTouch(json){
+  if(S.demo){renderProjName();return;}
+  var e=pjCur();
+  if(!e){
+    if(!pjWork())return;
+    var t=(S.sheet&&S.sheet.title||'').trim();e=pjAdd(t,!t);PJ.active=e.id;pjLast=null;renderProjName();
+  }
+  if($('#projName').textContent!==e.name)renderProjName();
+  if(json===pjLast)return;
+  if(pjLast!==null)e.saved=Date.now();
+  pjLast=json;
+  clearTimeout(pjTimer);pjTimer=setTimeout(function(){pjTimer=null;pjFlush();if(!$('#start').hidden)renderStart();},700);
+}
+// leave the open project: it is stored first; one that was never named and has nothing in it is dropped. Layouts
+// saved while no project was open (from before there were projects) go with the next new project (adopt), or else
+// are put away as a project of their own, so they are never lost.
+function pjLeave(adopt){
+  clearTimeout(pjTimer);pjTimer=null;
+  var e=pjCur(),drop=true;
+  if(e){
+    if(e.auto&&!pjWork()){PJ.items=PJ.items.filter(function(x){return x!==e;});try{localStorage.removeItem(PJ_P+e.id);}catch(err){}}
+    else pjFlush();
+  }else if(LY.items.length){
+    if(adopt)drop=false;
+    else{
+      var k=pjAdd('Layouts saved earlier'),lp=null;
+      try{lp=JSON.parse(LY.items[LY.items.length-1].json);localStorage.setItem(PJ_P+k.id,JSON.stringify({plan:lp,layouts:LY}));}
+      catch(err){PJ.items=PJ.items.filter(function(x){return x!==k;});drop=false;}
+    }
+  }
+  PJ.active=null;pjLast=null;pjStore();
+  if(drop){LY={active:null,items:[]};lyStore();}
+}
+function clearPlan(){
+  S.parcels=S.demo?null:S.parcels;S.demo=false;S.selected.clear();S.carved.clear();S.carveShapes=[];S.splits=[];S.roads=[];S.lots=[];S.buildings=[];S.areas=[];S.fences=[];S.aprons=[];
+  S.sel=null;S.multi=[];S.counters={};S.sheet.title='';S.sheet.sub='';S.yield=null;delete S.set.yAt;
+  if(!S.parcels)gParcels.clearLayers();
+}
+// a new project: the one that was open stays in the list. With a name it is listed at once; without one it is
+// listed, as Untitled project, as soon as something is drawn or a parcel is picked.
+function pjNew(name){
+  name=(name||'').trim();
+  var cur=pjCur();
+  if(cur&&!pjWork()&&!S.demo){if(name){cur.name=name;delete cur.auto;pjStore();}}   // the open project is still empty: it is the new one
+  else{
+    pjLeave(true);clearPlan();
+    if(name){var e=pjAdd(name);PJ.active=e.id;pjStore();}
+    siteChanged();renderLayouts();
+  }
+  undoStack.length=0;renderProjName();
+}
+function pjOpen(id){
+  var e=pjFind(id);if(!e)return false;
+  if(id===PJ.active)return true;
+  var rec=pjRead(id);
+  if(!rec){toast('The project "'+e.name+'" could not be read from this browser\'s storage.',true);return false;}
+  pjLeave();
+  undoStack.length=0;S.sheet=Object.assign({},SHEET_DEF);S.demo=false;
+  LY=rec.layouts&&Array.isArray(rec.layouts.items)?rec.layouts:{active:null,items:[]};lyStore();
+  PJ.active=id;pjLast=null;pjStore();
+  rec.plan.demo=false;loadProject(rec.plan);fitPlan();
+  renderLayouts();renderProjName();
+  return true;
+}
+// the map moved to show the plan: its site, or whatever is drawn, or the parcels that are loaded
+function fitPlan(){
+  if(S.site){var bb=turf.bbox(S.site);map.fitBounds([[bb[1],bb[0]],[bb[3],bb[2]]]);return;}
+  var b=planBoxLocal(80);
+  if(b){var a=toLL([b.x0,b.y0]),c=toLL([b.x1,b.y1]);map.fitBounds([[a[1],a[0]],[c[1],c[0]]]);}
+  else if(S.parcels&&S.parcels.features.length){var pb=turf.bbox(S.parcels);map.fitBounds([[pb[1],pb[0]],[pb[3],pb[2]]]);}
+}
+function pjRename(id){
+  var e=pjFind(id);if(!e)return;var n=prompt('Project name',e.name);
+  if(n&&n.trim()){e.name=n.trim().slice(0,80);delete e.auto;pjStore();renderProjName();renderStart();}
+}
+function pjDup(id){
+  var e=pjFind(id);if(!e)return;
+  if(id===PJ.active)pjFlush();
+  var raw=null;try{raw=localStorage.getItem(PJ_P+id);}catch(err){}
+  if(!raw)return;
+  var c=pjAdd(e.name+' copy');c.sum=e.sum;
+  try{localStorage.setItem(PJ_P+c.id,raw);}catch(err){PJ.items.pop();toast('This browser has no room to store a copy. Delete a project you no longer need, or download it first.',true);return;}
+  pjStore();renderStart();
+}
+function pjDownload(id){
+  var e=pjFind(id);if(!e)return;
+  var plan=id===PJ.active?projectJSON():(pjRead(id)||{}).plan;
+  if(plan)download(slug(e.name)+'.json',JSON.stringify(plan),'application/json');
+}
+function pjDelete(id){
+  var e=pjFind(id);if(!e||!confirm('Delete the project "'+e.name+'"? This cannot be undone.'))return;
+  var open=id===PJ.active;
+  if(open){clearTimeout(pjTimer);pjTimer=null;PJ.active=null;pjLast=null;}
+  PJ.items=PJ.items.filter(function(x){return x.id!==id;});
+  try{localStorage.removeItem(PJ_P+id);}catch(err){}
+  pjStore();
+  if(open){LY={active:null,items:[]};lyStore();clearPlan();undoStack.length=0;siteChanged();renderLayouts();}
+  renderProjName();renderStart();
+}
+function renderProjName(){
+  var e=pjCur(),el=$('#projName');
+  el.textContent=S.demo?'Example site':(e?e.name:'New project, not named yet');
+  el.title=e?'Saved in this browser as you work. Press Projects to rename it, open another or start a new one.':'';
+}
+function pjLine(e){
+  var m=e.sum,a=[];
+  if(m){if(m.acres)a.push(n1(m.acres)+' ac');if(m.lots)a.push(m.lots+(m.lots===1?' lot':' lots'));a.push(m.nb+(m.nb===1?' building':' buildings'));if(m.units)a.push(n0(m.units)+(m.units===1?' home':' homes'));}
+  a.push('edited '+new Date(e.saved).toLocaleString([], {year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}));
+  return a.join(' · ');
+}
+// the start screen: a new project, or one of the saved ones
+function renderStart(){
+  var cur=pjCur();if(cur)cur.sum=pjSum();
+  var list=PJ.items.slice().sort(function(a,b){return (b.id===PJ.active)-(a.id===PJ.active)||b.saved-a.saved;}),h='';
+  if(!list.length)h='<div class="note">No saved projects yet. Name one above and press New project; it will be listed here, and it saves itself as you work.</div>';
+  list.forEach(function(e){
+    var on=e.id===PJ.active;
+    h+='<div class="st-card'+(on?' on':'')+'">'+
+      '<button class="st-open" data-pj="open" data-id="'+e.id+'" title="'+(on?'Carry on with this project':'Open this project')+'"><b>'+esc(e.name)+'</b>'+(on?'<span class="st-tag">open now</span>':'')+'<span class="note">'+esc(pjLine(e))+'</span></button>'+
+      '<div class="row"><button class="btn small" data-pj="rename" data-id="'+e.id+'">Rename</button><button class="btn small" data-pj="dup" data-id="'+e.id+'">Duplicate</button>'+
+      '<button class="btn small" data-pj="dl" data-id="'+e.id+'" title="A project file to keep as a backup, or to open on another computer">Download</button><button class="btn small danger" data-pj="del" data-id="'+e.id+'">Delete</button></div></div>';
+  });
+  $('#stList').innerHTML=h;
+  $('#stClose').textContent=S.demo&&!cur?'Look at the example site':(cur?'Back to '+cur.name:'Close');
+}
+function openStart(){renderStart();$('#start').hidden=false;try{$('#stName').focus();}catch(e){}}
+function closeStart(){$('#start').hidden=true;$('#stName').value='';}
+(function(){
+  $('#projBtn').addEventListener('click',openStart);
+  $('#stClose').addEventListener('click',closeStart);
+  $('#start').addEventListener('mousedown',function(e){if(e.target===this)closeStart();});
+  function fresh(){var n=$('#stName').value;pjNew(n);closeStart();showTab('site');toast((n.trim()?'"'+n.trim()+'" started. ':'New project started. ')+'Load parcels on the Site tab and pick the ones that make up the site. It saves itself as you work.');}
+  $('#stNew').addEventListener('click',fresh);
+  $('#stName').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();fresh();}});
+  $('#stList').addEventListener('click',function(e){
+    var b=e.target.closest('[data-pj]');if(!b)return;
+    var id=b.getAttribute('data-id'),a=b.getAttribute('data-pj');
+    if(a==='open'){if(pjOpen(id))closeStart();}
+    else if(a==='rename')pjRename(id);else if(a==='dup')pjDup(id);else if(a==='dl')pjDownload(id);else if(a==='del')pjDelete(id);
+  });
+  $('#stFile').addEventListener('change',function(ev){var f=ev.target.files[0];ev.target.value='';if(f){closeStart();openPlanFile(f);}});
+  $('#stDemo').addEventListener('click',function(){undoStack.length=0;demoProject();closeStart();});
+  // leaving the page: the open project is stored at once rather than a moment later
+  window.addEventListener('pagehide',function(){if(pjTimer){clearTimeout(pjTimer);pjTimer=null;pjFlush();}});
+})();
 // ---------- saved layouts ----------
 var LY_KEY='sitePlanSketcher.layouts.v1',LY={active:null,items:[]};
 function lyLoad(){try{var o=JSON.parse(localStorage.getItem(LY_KEY)||'null');if(o&&Array.isArray(o.items))LY=o;}catch(e){}}
@@ -6894,16 +7096,21 @@ $('#v3dExport').addEventListener('click',function(){
 // ---------- start ----------
 window.addEventListener('resize',function(){map.invalidateSize();});
 (function init(){
-  lyLoad();renderLayouts();
+  lyLoad();pjLoad();if(PJ.active&&!pjFind(PJ.active))PJ.active=null;renderLayouts();
   Object.keys(SET_MAP).forEach(function(id){});fillSettings();syncTpl();
   $('#hint').textContent=HINTS.select;
   dt.value=S.tpl.type;updateDrawbar();
   setBase('imagery');
   var saved=null;try{saved=JSON.parse(localStorage.getItem('sitePlanSketcher.v1')||'null');}catch(e){}
-  if(saved&&saved.parcels&&saved.parcels.features&&saved.parcels.features.length&&(saved.buildings.length||saved.roads.length||saved.areas.length||saved.selected.length)){
+  var cur=pjCur(),rec=cur&&!(saved&&saved.buildings&&!saved.demo)?pjRead(cur.id):null;
+  if(cur&&saved&&saved.buildings&&!saved.demo){loadProject(saved);fitPlan();}   // the project that was open, as it was left
+  else if(rec){rec.plan.demo=false;loadProject(rec.plan);fitPlan();}               // or, failing that, as it was last stored
+  else if(saved&&saved.parcels&&saved.parcels.features&&saved.parcels.features.length&&(saved.buildings.length||saved.roads.length||saved.areas.length||saved.selected.length)){
+    PJ.active=null;   // a plan from before there were projects (it becomes one), or the example as it was left
     loadProject(saved);
     if(S.site){var bb=turf.bbox(S.site);map.fitBounds([[bb[1],bb[0]],[bb[3],bb[2]]]);}
-  }else demoProject();
+  }else{PJ.active=null;demoProject();}   // nothing was open: the example sits behind the start screen
+  renderProjName();openStart();
   setTimeout(function(){map.invalidateSize();},50);
 })();
 })();

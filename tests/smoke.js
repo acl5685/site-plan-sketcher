@@ -15,6 +15,7 @@ w.L.esri=undefined;
 const app=html.match(/<script>([\s\S]*?)<\/script>/)[1];
 try{w.eval(app);}catch(e){console.log('INIT ERROR',e.stack);process.exit(1);}
 const $=s=>w.document.querySelector(s);
+$('#stClose').dispatchEvent(new w.MouseEvent('click',{bubbles:true}));   // the start screen comes up first; carry on from the plan behind it
 console.log('errors after init:',errors);
 console.log('SUMMARY:',$('#summary').textContent.replace(/\s+/g,' '));
 console.log('PARCELS:',$('#parcelSummary').textContent);

@@ -12,6 +12,7 @@ let M;const om=w.L.map;w.L.map=function(){M=om.apply(this,arguments);return M;};
 w.eval(html.match(/<script>([\s\S]*?)<\/script>/)[1]);
 const $=s=>w.document.querySelector(s),$$=s=>Array.from(w.document.querySelectorAll(s));
 const click=el=>el.dispatchEvent(new w.MouseEvent('click',{bubbles:true}));
+click($('#stClose'));   // the start screen comes up first; carry on from the plan behind it
 const c=M.getCenter();
 const kx=(111412.84*Math.cos(c.lat*Math.PI/180)-93.5*Math.cos(3*c.lat*Math.PI/180))/0.3048,ky=364400;
 const ft=(x,y)=>w.L.latLng(c.lat+(y+400)/ky,c.lng+(x+400)/kx); // offset south-west of demo site, clear of demo parcels? just a free area

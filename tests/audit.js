@@ -531,11 +531,21 @@ G('17 new project, undo, clear',async()=>{
   const t=await boot();await t.freshSite(t.row(0,[0,1,2,3]));
   t.tab('build');t.click(t.$('.typebtn[data-type="sf"]'));t.placeAt(-200,-150);t.placeAt(-100,-150);
   t.tool('select');
+  const before=t.proj();
   t.click(t.$('#newBtn'));
   const p=t.proj();ok(p.buildings.length===0&&p.selected.length===0,'New project clears picks and buildings');
   ok(/18 parcels loaded/.test(t.$('#parcelSummary').textContent),'New project keeps loaded parcels');
-  t.click(t.$('#undoBtn'));ok(t.proj().buildings.length===2&&t.proj().selected.length===4,'Undo button restores everything after New');
-  t.click(t.$('#undoBtn'));ok(t.proj().buildings.length===1,'second undo removes the last placed building');
+  // the plan that was open is not erased: it is a saved project, and Undo does not reach back into it
+  t.click(t.$('#undoBtn'));ok(t.proj().buildings.length===0,'Undo does not bring the old project into the new one');
+  t.click(t.$('#projBtn'));
+  ok(t.$$('#stList .st-card').length===1&&/2 buildings/.test(t.$('#stList').textContent),'the project that was open is listed under Projects, with its two buildings');
+  t.click(t.$('#stList .st-open'));
+  ok(t.$('#start').hidden&&t.proj().buildings.length===2&&t.proj().selected.length===4,'clicking it opens it again, as it was');
+  // undo, within a project
+  t.click(t.$('#newBtn'));t.pick(t.row(0,[0,1,2,3]));
+  t.tab('build');t.click(t.$('.typebtn[data-type="sf"]'));t.placeAt(-200,-150);t.placeAt(-100,-150);t.tool('select');
+  ok(t.proj().buildings.length===2,'(two buildings placed again, in a new project)');
+  t.click(t.$('#undoBtn'));ok(t.proj().buildings.length===1,'undo removes the last placed building');
   t.click(t.$('#undoBtn'));t.click(t.$('#undoBtn'));ok(t.proj().buildings.length===0,'undo walks back through placements');
   const n=t.proj().selected.length;t.click(t.$('#undoBtn'));ok(t.proj().selected.length<n,'undo walks back through parcel picks');
   for(let i=0;i<10;i++)t.click(t.$('#undoBtn'));ok(t.errors.length===0,'undo past the start is harmless');

@@ -12,6 +12,7 @@ let M;const origMap=w.L.map;w.L.map=function(){M=origMap.apply(this,arguments);r
 w.eval(html.match(/<script>([\s\S]*?)<\/script>/)[1]);
 const $=s=>w.document.querySelector(s);const $$=s=>Array.from(w.document.querySelectorAll(s));
 const click=el=>el.dispatchEvent(new w.MouseEvent('click',{bubbles:true}));
+click($('#stClose'));   // the start screen comes up first; carry on from the plan behind it
 const sum=()=>$('#summary').textContent.replace(/\s+/g,' ');
 const c=M.getCenter();
 // ft -> latlng helper using map center (demo origin == center)

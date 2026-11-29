@@ -69,7 +69,10 @@ ok(D.$('#toast').classList.contains('err'),'invalid JSON shows an error toast');
 // opening over existing work asks first
 const E=await boot();await openVia(E,file('p.json',A.proj()));let asked=0;E.w.confirm=()=>{asked++;return false;};
 await openVia(E,file('p2.json',A.proj()));
-ok(asked===1&&of(exportGeo(E),'building').length===3,'asks before replacing current plan; cancel keeps it');
+// (it used to ask, because opening a file replaced the plan; now the file opens as a project of its own)
+E.click(E.$('#projBtn'));
+ok(asked===0&&of(exportGeo(E),'building').length===3&&E.$$('#stList .st-card').length===2&&E.$$('#stList .st-card b').map(b=>b.textContent).join()==='p2,p','opening a file over a plan does not ask: it opens as its own project, and the one that was open stays in the list');
+E.click(E.$('#stClose'));
 // layouts file
 const F=await boot();await openVia(F,file('l.json',{kind:'site-plan-layouts',v:1,layouts:[{name:'Opt A',proj:A.proj()}]}));
 ok(/1 layout added/.test(F.$('#toast').textContent),'layouts file adds a layout');
