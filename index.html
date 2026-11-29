@@ -698,6 +698,14 @@ td:first-child{font-family:var(--font)}
     </div>
 
     <div class="pane" id="pane-export">
+      <div id="hoBox" hidden>
+        <h3 id="hoHead">Back to Site Genie</h3>
+        <div class="row" style="flex-direction:column;align-items:stretch">
+          <button class="btn primary" id="hoSend">Send the plan back</button>
+          <button class="btn" id="hoSave">Save a file to take back</button>
+        </div>
+        <div class="note" id="hoNote"></div>
+      </div>
       <div>
         <h3>Site plan sheet</h3>
         <div class="row" style="flex-direction:column;align-items:stretch">
@@ -1083,7 +1091,7 @@ function projectJSON(){
   if(S.parcels)S.parcels.features.forEach(function(f){var id=f.properties.__pid;if(S.selected.has(id)||S.carved.has(id))keep.push(f);});
   return {v:1,org:[ORG.lng,ORG.lat],labelField:S.labelField,parcels:{type:'FeatureCollection',features:keep},
     selected:Array.from(S.selected),carved:Array.from(S.carved),carveShapes:S.carveShapes,splits:S.splits,roads:S.roads,buildings:S.buildings,
-    areas:S.areas,lots:S.lots,fences:S.fences,aprons:S.aprons,demo:!!S.demo,set:S.set,tpl:S.tpl,sheet:S.sheet,nextId:S.nextId,counters:S.counters,
+    areas:S.areas,lots:S.lots,fences:S.fences,aprons:S.aprons,demo:!!S.demo,handoff:S.handoff||undefined,set:S.set,tpl:S.tpl,sheet:S.sheet,nextId:S.nextId,counters:S.counters,
     overlays:S.overlays.filter(function(o){return o.url;}).map(function(o){return {name:o.name,url:o.url,tiled:o.tiled,opacity:o.opacity};})};
 }
 function saveLocal(){var js=null;try{js=JSON.stringify(projectJSON());localStorage.setItem('sitePlanSketcher.v1',js);}catch(e){}if(js!==null&&typeof pjTouch==='function')pjTouch(js);if(typeof renderLayouts==='function'&&$('#pane-layouts').classList.contains('on'))renderLayouts();}
@@ -1095,8 +1103,8 @@ function loadProject(o){
   if(o.set)Object.assign(S.set,o.set);if(o.tpl)Object.assign(S.tpl,o.tpl);
   if(!o.set||!o.set.yAt)delete S.set.yAt;S.yield=null;
   if(o.sheet)S.sheet=Object.assign({},SHEET_DEF,o.sheet);
-  S.nextId=o.nextId||1;S.counters=o.counters||{};S.sel=null;S.multi=[];S.demo=!!o.demo;
-  fillLabelFields();drawParcels();fillSettings();syncTpl();siteChanged();
+  S.nextId=o.nextId||1;S.counters=o.counters||{};S.sel=null;S.multi=[];S.demo=!!o.demo;S.handoff=hoClean(o.handoff);
+  fillLabelFields();drawParcels();fillSettings();syncTpl();siteChanged();renderHandoff();
   if(o.overlays&&o.overlays.length&&!S.overlays.length)o.overlays.forEach(addOverlay);
 }
 
@@ -4271,6 +4279,7 @@ function openPlanFile(file){
   if(/\.glb$/i.test(file.name))return addModelFiles([file]);
   return file.text().then(function(t){
     var o=JSON.parse(t),msgText;
+    if(o&&o.kind==='site-handoff'){hoOpen(o,'');return;}
     if(o&&o.kind==='site-plan-layouts'&&Array.isArray(o.layouts)){
       var n=lyAddFrom(o,file.name);$('[data-tab="layouts"]').click();toast(n+' layout'+(n===1?'':'s')+' added to the Layouts tab.');return;
     }
@@ -4285,6 +4294,7 @@ function openPlanFile(file){
     if(isPlan){o=projectFromGeoJSON(o);msgText='Rebuilt the plan from GeoJSON: '+o.buildings.length+' buildings, '+o.roads.length+' roads, '+o.lots.length+' parking lots, '+o.areas.length+' areas. Setbacks and other settings are back to defaults.';}
     else msgText='Opened '+file.name+'.';
     pjLeave();undoStack.length=0;S.sheet=Object.assign({},SHEET_DEF);o.demo=false;
+    if(o.handoff&&typeof o.handoff==='object')delete o.handoff.origin;
     var pe=pjAdd(((o.sheet&&o.sheet.title)||'').trim()||file.name.replace(/\.(geo)?json$/i,''));PJ.active=pe.id;pjLast=null;
     loadProject(o);renderLayouts();renderProjName();
     if(S.site){var bb=turf.bbox(S.site);map.fitBounds([[bb[1],bb[0]],[bb[3],bb[2]]]);}
@@ -4307,6 +4317,166 @@ $('#openProj').addEventListener('change',function(ev){
     var fl=Array.prototype.slice.call(e.dataTransfer.files);if(fl.length&&fl.every(function(f){return /\.glb$/i.test(f.name);}))addModelFiles(fl);else if(fl[0])openPlanFile(fl[0]);
   });
 })();
+
+// ---------- hand-off: a site sent here by another program, and the plan sent back ----------
+// Another program (Site Genie) hands over a site: its outline, the streets drawn on it and the rules it knows.
+// It arrives as a file, or as a message from the window that opened this page (or holds it in a frame).
+// Everything in it is checked before it is used: nothing here trusts where it came from.
+var HO_TRUST=['https://site-genie.web.app','https://site-genie.firebaseapp.com'],HO_MAX=2e6;
+// name in the hand-off -> [setting, least, most]
+var HO_RULES={setbackFt:['setback',0,500],roadSetbackFt:['setRoad',0,500],buildingSeparationFt:['sep',0,500],
+  frontYardFt:['yFront',0,500],rearYardFt:['yRear',0,500],minLotSf:['lotMin',0,5e7],minLotWidthFt:['lotW',0,5000],
+  minGreenPct:['greenMin',0,100],streetRowFt:['rowW',10,300],streetPavementFt:['paveW',8,200],
+  stallsPerHome:['parkRes',0,20],stallsPerApartment:['parkApt',0,20],stallsPer1000SfBusiness:['parkComm',0,100],stallsPer1000SfFood:['parkFood',0,200]};
+function hoStr(v,n){return typeof v==='string'?v.replace(/[\u0000-\u001f<>]/g,' ').replace(/\s+/g,' ').trim().slice(0,n):'';}
+function hoPt(p){   // [longitude, latitude] or {lat, lng}
+  var x,y;if(Array.isArray(p)){x=p[0];y=p[1];}else if(p&&typeof p==='object'){x=p.lng;y=p.lat;}
+  if(typeof x!=='number'||typeof y!=='number'||!isFinite(x)||!isFinite(y)||Math.abs(x)>180||Math.abs(y)>90)throw new Error('a point in it is not a longitude and latitude');
+  return [x,y];
+}
+function hoProps(p){
+  var o={},n=0;if(!p||typeof p!=='object')return o;
+  Object.keys(p).forEach(function(k){
+    var v=p[k];if(n>=30||/^__/.test(k)||k==='kind'||k==='carved')return;
+    if(typeof v==='string'){o[hoStr(k,60)]=hoStr(v,200);n++;}
+    else if((typeof v==='number'&&isFinite(v))||typeof v==='boolean'){o[hoStr(k,60)]=v;n++;}
+  });
+  delete o[''];return o;
+}
+function hoClean(h){
+  if(!h||typeof h!=='object')return null;
+  var o={from:hoStr(h.from,40)||'another program',ref:hoStr(h.ref,200),name:hoStr(h.name,80),origin:''};
+  if(typeof h.origin==='string'&&h.origin.length<200&&/^https?:\/\/[^\/\s]+$/.test(h.origin))o.origin=h.origin;
+  return o;
+}
+// Read a hand-off. Throws, with a sentence a person can act on, on anything it cannot use.
+function hoParse(o){
+  if(!o||typeof o!=='object'||o.kind!=='site-handoff')throw new Error('it is not a site hand-off');
+  if(typeof o.version!=='number'||!(o.version>=1))throw new Error('it does not say which version of the hand-off it is');
+  if(o.version>1)throw new Error('it was written for a newer version of this page');
+  var polys=[],nv=0;
+  function addPoly(coords,props){
+    if(!Array.isArray(coords)||!coords.length)throw new Error('a site outline in it has no points');
+    var rings=coords.map(function(r){
+      if(!Array.isArray(r))throw new Error('a site outline in it is not a ring of points');
+      var q=r.map(hoPt);if(q.length>1&&q[0][0]===q[q.length-1][0]&&q[0][1]===q[q.length-1][1])q.pop();
+      if(q.length<3)throw new Error('a site outline in it has fewer than three corners');
+      nv+=q.length;q.push(q[0].slice());return q;
+    });
+    var a=0;try{a=turf.area(turf.polygon(rings));}catch(e){}
+    if(!(a>1))throw new Error('a site outline in it encloses no land');
+    polys.push({rings:rings,props:hoProps(props)});
+  }
+  function addGeom(g,props){
+    if(!g||typeof g!=='object')throw new Error('it has no site outline');
+    if(g.type==='Feature')return addGeom(g.geometry,g.properties);
+    if(g.type==='FeatureCollection'){if(!Array.isArray(g.features))throw new Error('it has no site outline');g.features.forEach(function(f){addGeom(f,null);});return;}
+    if(g.type==='Polygon')return addPoly(g.coordinates,props);
+    if(g.type==='MultiPolygon'){if(!Array.isArray(g.coordinates))throw new Error('it has no site outline');g.coordinates.forEach(function(c){addPoly(c,props);});return;}
+    throw new Error('its site outline is not a polygon');
+  }
+  addGeom(o.site,null);
+  if(!polys.length)throw new Error('it has no site outline');
+  if(polys.length>200||nv>20000)throw new Error('its site has too many parcels or corners to open here');
+  var x0=180,x1=-180,y0=90,y1=-90;
+  polys.forEach(function(p){p.rings[0].forEach(function(q){x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);y0=Math.min(y0,q[1]);y1=Math.max(y1,q[1]);});});
+  if(x1-x0>0.5||y1-y0>0.5)throw new Error('its parcels are too far apart to be one site');
+  var roads=[];
+  if(o.roads!=null){
+    if(!Array.isArray(o.roads)||o.roads.length>100)throw new Error('its list of streets cannot be read');
+    o.roads.forEach(function(r,i){
+      if(!r||typeof r!=='object'||!Array.isArray(r.points)||r.points.length<2||r.points.length>500)throw new Error('street '+(i+1)+' in it needs between 2 and 500 points');
+      var pub=r.kind==='public';if(r.kind!=null&&!pub&&r.kind!=='private')throw new Error('street '+(i+1)+' in it is neither public nor private');
+      var w=r.widthFt;if(w!=null&&!(typeof w==='number'&&w>=8&&w<=200))throw new Error('street '+(i+1)+' in it has a width that cannot be used');
+      roads.push({pts:r.points.map(hoPt),pub:pub,width:w==null?null:w,name:hoStr(r.name,40),ref:hoStr(r.id,80)});
+    });
+  }
+  var rules={};
+  if(o.rules!=null){
+    if(typeof o.rules!=='object'||Array.isArray(o.rules))throw new Error('its rules cannot be read');
+    Object.keys(HO_RULES).forEach(function(k){
+      var v=o.rules[k],m=HO_RULES[k];if(v==null)return;   // not known: the setting here is left as it is
+      if(typeof v!=='number'||!isFinite(v)||v<m[1]||v>m[2])throw new Error('its rule "'+k+'" is not a number that can be used');
+      rules[m[0]]=v;
+    });
+  }
+  return {from:hoStr(o.from,40)||'another program',name:hoStr(o.name,80),ref:hoStr(o.ref,200),polys:polys,roads:roads,rules:rules};
+}
+// The hand-off as a project of this tool: every parcel picked, the streets drawn, the rules filled in.
+function hoProject(h,origin){
+  var feats=h.polys.map(function(p,i){var pr=Object.assign({},p.props);pr.__pid='h'+(i+1);return {type:'Feature',properties:pr,geometry:{type:'Polygon',coordinates:p.rings}};});
+  var fc={type:'FeatureCollection',features:feats},bb=turf.bbox(fc);
+  var o={v:1,org:[(bb[0]+bb[2])/2,(bb[1]+bb[3])/2],parcels:fc,selected:feats.map(function(f){return f.properties.__pid;}),carved:[],carveShapes:[],splits:[],
+    roads:[],lots:[],buildings:[],areas:[],fences:[],aprons:[],nextId:1,counters:{},demo:false,set:h.rules,sheet:{title:h.name},
+    handoff:{from:h.from,ref:h.ref,name:h.name,origin:origin||''}};
+  var ns=0,nd=0;
+  h.roads.forEach(function(r){
+    var nm=r.name||(r.pub?'Street '+(++ns):'Drive '+(++nd)),w=r.width!=null?r.width:(r.pub?(h.rules.paveW||S.set.paveW||24):24);
+    var nr={id:o.nextId++,name:nm,width:w,pts:r.pts};if(r.ref)nr.ref=r.ref;if(r.pub)nr.pub=true;o.roads.push(nr);
+  });
+  o.counters.road=o.roads.length;
+  return o;
+}
+function hoOpen(raw,origin){
+  var h=hoParse(raw),o=hoProject(h,origin);
+  var was=pjCur()&&pjWork()?pjCur().name:null;   // the project that was open stays saved under Projects
+  pjLeave();undoStack.length=0;S.sheet=Object.assign({},SHEET_DEF);
+  var pe=pjAdd(h.name||('Site from '+h.from));PJ.active=pe.id;pjLast=null;
+  loadProject(o);renderLayouts();renderProjName();
+  if(!S.site)throw new Error('its site outline could not be put together');
+  var ho=S.handoff,fit=function(){if(S.handoff!==ho||!S.site)return;var bb=turf.bbox(S.site);map.fitBounds([[bb[1],bb[0]],[bb[3],bb[2]]],{animate:false});};
+  fit();setTimeout(fit,450);   // and once more when any zoom the page was in the middle of (it has only just opened) has finished
+  if($('#start')&&!$('#start').hidden&&typeof closeStart==='function')closeStart();
+  var np=h.polys.length,nr=o.roads.length,nk=Object.keys(h.rules).length;
+  toast('Opened '+(h.name?'"'+h.name+'"':'a site')+' from '+h.from+': '+np+' parcel'+(np===1?'':'s')+(nr?', '+nr+' street'+(nr===1?'':'s'):'')+(nk?', '+nk+' setting'+(nk===1?'':'s')+' filled in from its rules':'')+
+    '. When the plan is ready, send it back from the Export tab.'+(was?' The project you had open, "'+was+'", is saved under Projects.':''));
+  return h;
+}
+// the window that opened this page, or the page that holds it in a frame
+function hoHost(){try{return window.opener||(window.parent!==window?window.parent:null);}catch(e){return null;}}
+function hoTrusted(origin){return origin===location.origin||HO_TRUST.indexOf(origin)>=0||/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(origin);}
+function hoReply(win,origin,m){try{win.postMessage(m,origin);}catch(e){}}
+window.addEventListener('message',function(ev){
+  var d=ev.data;if(!d||typeof d!=='object'||d.kind!=='site-handoff')return;
+  var host=hoHost();if(!host||ev.source!==host)return;            // only the window that opened this page may hand it a site
+  var og=ev.origin;if(typeof og!=='string'||!/^https?:\/\/[^\/\s]+$/.test(og))return;
+  var size=0;try{size=JSON.stringify(d).length;}catch(e){return;}
+  if(size>HO_MAX){hoReply(host,og,{kind:'site-handoff-error',version:1,message:'The hand-off is too large to open.'});return;}
+  if(!hoTrusted(og)&&!confirm('The page at '+og+' wants to open a site in Site Plan Sketcher.\n\nThe project you have open stays saved under Projects. Open the site?')){
+    hoReply(host,og,{kind:'site-handoff-error',version:1,message:'The person declined to open the site.'});return;
+  }
+  try{var h=hoOpen(d,og);hoReply(host,og,{kind:'site-handoff-opened',version:1,ref:h.ref});}
+  catch(e){toast('The site sent from '+og+' could not be opened: '+e.message+'.',true);hoReply(host,og,{kind:'site-handoff-error',version:1,message:String(e.message)});}
+});
+// What goes back: the plan as GeoJSON, its figures and what the checks found.
+function hoReturn(){
+  var st=S.stats||{},h=S.handoff||{};
+  return {kind:'site-plan-return',version:1,ref:h.ref||'',name:(S.sheet.title||'').trim()||h.name||'',generated:new Date().toISOString(),
+    summary:{siteSf:Math.round(st.siteSf||0),siteAc:+((st.acres||0).toFixed(3)),buildings:S.buildings.length,footprintSf:Math.round(st.fp||0),floorAreaSf:Math.round(st.gfa||0),
+      units:st.units||0,commercialSf:Math.round(st.comm||0),stallsRequired:st.reqStalls||0,stallsProvided:st.provStalls||0,imperviousSf:Math.round(st.imperv||0),greenSf:Math.round(st.openSf||0),greenPct:+((st.greenPct||0).toFixed(1)),issues:st.flags||0},
+    checks:(S.checks||[]).filter(function(c){return c.msgs&&c.msgs.length;}).map(function(c){return {building:c.b.name,issues:c.msgs.slice()};}),
+    roads:S.roads.filter(function(r){return !r.walk;}).map(function(r){return {id:r.ref||null,name:r.name,kind:r.pub?'public':'private',widthFt:r.width,points:r.pts};}),
+    plan:turf.featureCollection(exportFeatures())};
+}
+function renderHandoff(){
+  var h=S.handoff,box=$('#hoBox');if(!box)return;
+  box.hidden=!h;if(!h)return;
+  var live=!!(h.origin&&hoHost());
+  $('#hoHead').textContent='Back to '+h.from;
+  $('#hoSend').hidden=!live;$('#hoSend').textContent='Send the plan back to '+h.from;
+  $('#hoSave').textContent='Save a file to take back to '+h.from;
+  $('#hoNote').textContent=(h.name?'"'+h.name+'" came from '+h.from+'. ':'This site came from '+h.from+'. ')+
+    (live?'Send hands the plan, its figures and what the checks found to the page that opened this one ('+h.origin+'). The file holds the same thing.':'The file holds the plan, its figures and what the checks found, to open there.');
+}
+$('#hoSend').addEventListener('click',function(){
+  var h=S.handoff,host=hoHost();
+  if(!h||!h.origin||!host||host.closed){renderHandoff();toast('The page this site came from is no longer open. Save a file to take back instead.',true);return;}
+  try{host.postMessage(hoReturn(),h.origin);toast('The plan was sent back to '+h.from+'.');}
+  catch(e){toast('The plan could not be sent: '+e.message+'. Save a file to take back instead.',true);}
+});
+$('#hoSave').addEventListener('click',function(){if(S.handoff)download('site-plan-return.json',JSON.stringify(hoReturn()),'application/json');});
+// tell the window that opened this page that it is ready for a site (the note itself carries nothing)
+setTimeout(function(){var host=hoHost();if(host)hoReply(host,'*',{kind:'site-handoff-ready',version:1});},0);
 
 // ---------- freeform buildings ----------
 function rotatePts(b,deg){
@@ -5128,7 +5298,7 @@ function pjLeave(adopt){
 }
 function clearPlan(){
   S.parcels=S.demo?null:S.parcels;S.demo=false;S.selected.clear();S.carved.clear();S.carveShapes=[];S.splits=[];S.roads=[];S.lots=[];S.buildings=[];S.areas=[];S.fences=[];S.aprons=[];
-  S.sel=null;S.multi=[];S.counters={};S.sheet.title='';S.sheet.sub='';S.yield=null;delete S.set.yAt;
+  S.sel=null;S.multi=[];S.counters={};S.sheet.title='';S.sheet.sub='';S.yield=null;delete S.set.yAt;S.handoff=null;renderHandoff();
   if(!S.parcels)gParcels.clearLayers();
 }
 // a new project: the one that was open stays in the list. With a name it is listed at once; without one it is

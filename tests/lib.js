@@ -32,6 +32,7 @@ async function boot(o){
   const OB=w.Blob;w.Blob=function(p,op){t.lastBlob=p.join('');return new OB(p,op);};
   w.HTMLAnchorElement.prototype.click=function(){t.dl[this.download]=t.lastBlob;};
   w.fetch=async url=>mockFetch(t,String(url));
+  if(o.before)o.before(w);   // set the window up before the page's own script runs (an opener, say)
   w.eval(HTML().match(/<script>([\s\S]*?)<\/script>/)[1]);
   t.M=M;t.$=s=>w.document.querySelector(s);t.$$=s=>Array.from(w.document.querySelectorAll(s));
   // the start screen comes up when the page opens; tests carry on from the plan behind it, as after pressing Close
